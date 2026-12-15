@@ -248,6 +248,8 @@ item does not imply that its phase exit criteria have been met.
     leak-free rejection paths.
   - [x] Authenticate broker peers from kernel Unix credentials, defaulting to
     same-effective-UID access with an explicit stricter-policy hook.
+  - [x] Define and validate fixed broker stream parameters for rate, channels,
+    period/ring geometry, and disjoint shared-channel assignments.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
