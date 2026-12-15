@@ -1,0 +1,104 @@
+//go:build linux
+
+package pcm
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+
+	alsa "github.com/sparques/go-alsa"
+	"golang.org/x/sys/unix"
+)
+
+// sharedRingDescriptors owns one anonymous mapped ring and the eventfds used
+// to signal readable data and reclaimed space. Descriptor transfer duplicates
+// these descriptors, so closing this owner cannot invalidate a client copy.
+type sharedRingDescriptors struct {
+	mu       sync.Mutex
+	memoryFD int
+	dataFD   int
+	spaceFD  int
+	mapping  []byte
+	ring     *sharedMappedRing
+}
+
+func createSharedRingDescriptors(direction alsa.Stream, channels int, capacity, generation uint64) (*sharedRingDescriptors, error) {
+	metadata, err := newSharedRingMetadata(direction, channels, capacity, generation)
+	if err != nil {
+		return nil, err
+	}
+	owner := &sharedRingDescriptors{memoryFD: -1, dataFD: -1, spaceFD: -1}
+	defer func() {
+		if err != nil {
+			_ = owner.Close()
+		}
+	}()
+	owner.memoryFD, err = unix.MemfdCreate("go-alsa-pcm-ring", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+	if err != nil {
+		return nil, fmt.Errorf("alsa pcm: create shared ring memory: %w", err)
+	}
+	if err = unix.Ftruncate(owner.memoryFD, int64(metadata.MappedSize)); err != nil {
+		return nil, fmt.Errorf("alsa pcm: size shared ring memory: %w", err)
+	}
+	if _, err = unix.FcntlInt(uintptr(owner.memoryFD), unix.F_ADD_SEALS, unix.F_SEAL_GROW|unix.F_SEAL_SHRINK|unix.F_SEAL_SEAL); err != nil {
+		return nil, fmt.Errorf("alsa pcm: seal shared ring memory: %w", err)
+	}
+	owner.mapping, err = unix.Mmap(owner.memoryFD, 0, int(metadata.MappedSize), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	if err != nil {
+		return nil, fmt.Errorf("alsa pcm: map shared ring memory: %w", err)
+	}
+	if err = metadata.marshal(owner.mapping); err != nil {
+		return nil, err
+	}
+	owner.ring, err = openSharedMappedRing(owner.mapping, generation)
+	if err != nil {
+		return nil, err
+	}
+	owner.dataFD, err = unix.Eventfd(0, unix.EFD_CLOEXEC|unix.EFD_NONBLOCK)
+	if err != nil {
+		return nil, fmt.Errorf("alsa pcm: create shared ring data event: %w", err)
+	}
+	owner.spaceFD, err = unix.Eventfd(0, unix.EFD_CLOEXEC|unix.EFD_NONBLOCK)
+	if err != nil {
+		return nil, fmt.Errorf("alsa pcm: create shared ring space event: %w", err)
+	}
+	return owner, nil
+}
+
+func (d *sharedRingDescriptors) descriptorNumbers() ([3]int, error) {
+	if d == nil {
+		return [3]int{}, fmt.Errorf("alsa pcm: uninitialized shared ring descriptors")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.memoryFD < 0 || d.dataFD < 0 || d.spaceFD < 0 {
+		return [3]int{}, fmt.Errorf("alsa pcm: shared ring descriptors are closed")
+	}
+	return [3]int{d.memoryFD, d.dataFD, d.spaceFD}, nil
+}
+
+func (d *sharedRingDescriptors) Close() error {
+	if d == nil {
+		return nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var errs []error
+	if d.mapping != nil {
+		if err := unix.Munmap(d.mapping); err != nil {
+			errs = append(errs, fmt.Errorf("unmap shared ring: %w", err))
+		}
+		d.mapping = nil
+		d.ring = nil
+	}
+	for _, descriptor := range []*int{&d.spaceFD, &d.dataFD, &d.memoryFD} {
+		if *descriptor >= 0 {
+			if err := unix.Close(*descriptor); err != nil {
+				errs = append(errs, err)
+			}
+			*descriptor = -1
+		}
+	}
+	return errors.Join(errs...)
+}

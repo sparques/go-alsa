@@ -241,6 +241,8 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add a mapped SPSC Q1.31 ring with cache-line-separated cross-process
     atomic positions, wraparound, corruption checks, and race coverage on the
     release-blocking little-endian architectures.
+  - [x] Create sealed anonymous shared-ring mappings and nonblocking data/space
+    event descriptors with exact-size peer mapping and idempotent cleanup.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
