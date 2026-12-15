@@ -223,6 +223,15 @@ item does not imply that its phase exit criteria have been met.
   - [x] Flush the playback resampler tail through the hardware transfer path
     with caller-owned storage and explicit post-conversion error accounting.
 - [ ] **Phase 8 — shared PCM plugins**
+  - [x] Specify the shared-PCM compatibility boundary and initial broker IPC,
+    permissions, ring ordering, mixing, clocking, slow-client, recovery, and
+    test contracts. Standard `dmix`/`dsnoop`/`dshare` remain unsupported while
+    distinct `go_*` nodes are reserved for package-native broker semantics.
+  - [x] Add deterministic allocation-free Q1.31 multi-client summation with
+    final saturation, silence behavior, and shape validation.
+  - [x] Add a bounded allocation-free in-process SPSC Q1.31 frame-ring model
+    with monotonic atomic positions, wraparound, partial transfers, corruption
+    checks, and concurrent race coverage. Cross-process atomics remain separate.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
