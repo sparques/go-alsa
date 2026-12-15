@@ -232,6 +232,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add a bounded allocation-free in-process SPSC Q1.31 frame-ring model
     with monotonic atomic positions, wraparound, partial transfers, corruption
     checks, and concurrent race coverage. Cross-process atomics remain separate.
+  - [x] Define and validate the fixed little-endian broker message header with
+    fail-closed version, operation, mode, direction, payload, generation, and
+    descriptor-count bounds plus parser fuzz coverage.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
