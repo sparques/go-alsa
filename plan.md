@@ -246,6 +246,8 @@ item does not imply that its phase exit criteria have been met.
   - [x] Transport bounded broker messages and descriptors over Unix sequenced
     packets with truncation/count validation, close-on-exec receipt, and
     leak-free rejection paths.
+  - [x] Authenticate broker peers from kernel Unix credentials, defaulting to
+    same-effective-UID access with an explicit stricter-policy hook.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
