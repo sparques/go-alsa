@@ -250,6 +250,8 @@ item does not imply that its phase exit criteria have been met.
     same-effective-UID access with an explicit stricter-policy hook.
   - [x] Define and validate fixed broker stream parameters for rate, channels,
     period/ring geometry, and disjoint shared-channel assignments.
+  - [x] Enforce bounded all-or-nothing `go_dshare` channel ownership with
+    overlap rejection, concurrent claims, and disconnect cleanup.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
