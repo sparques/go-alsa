@@ -238,6 +238,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Define a pointer-free shared-ring metadata layout and validate its
     magic, version, direction, channels, power-of-two capacity, generation,
     reserved bytes, overflow-safe byte size, and exact descriptor mapping.
+  - [x] Add a mapped SPSC Q1.31 ring with cache-line-separated cross-process
+    atomic positions, wraparound, corruption checks, and race coverage on the
+    release-blocking little-endian architectures.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**

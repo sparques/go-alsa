@@ -9,10 +9,15 @@ import (
 )
 
 const (
-	sharedRingMagic      = uint32(0x524c5347) // "GSLR" on the wire.
-	sharedRingVersion    = uint16(1)
-	sharedRingHeaderSize = uint64(64)
-	sharedMaximumFrames  = uint64(1 << 24)
+	sharedRingMagic   = uint32(0x524c5347) // "GSLR" on the wire.
+	sharedRingVersion = uint16(1)
+	// Metadata, read position, and write position each occupy a separate
+	// cache line. Samples begin on a fourth cache-line boundary.
+	sharedRingMetadataSize = uint64(64)
+	sharedRingReadOffset   = uint64(64)
+	sharedRingWriteOffset  = uint64(128)
+	sharedRingHeaderSize   = uint64(192)
+	sharedMaximumFrames    = uint64(1 << 24)
 )
 
 // sharedRingMetadata describes the pointer-free prefix of a mapped client
@@ -85,7 +90,7 @@ func unmarshalSharedRingMetadata(mapping []byte, expectedGeneration uint64) (sha
 			return sharedRingMetadata{}, fmt.Errorf("alsa pcm: shared mapping reserved field is nonzero")
 		}
 	}
-	for _, value := range mapping[40:sharedRingHeaderSize] {
+	for _, value := range mapping[40:sharedRingMetadataSize] {
 		if value != 0 {
 			return sharedRingMetadata{}, fmt.Errorf("alsa pcm: shared mapping reserved field is nonzero")
 		}
