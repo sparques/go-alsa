@@ -243,6 +243,9 @@ item does not imply that its phase exit criteria have been met.
     release-blocking little-endian architectures.
   - [x] Create sealed anonymous shared-ring mappings and nonblocking data/space
     event descriptors with exact-size peer mapping and idempotent cleanup.
+  - [x] Transport bounded broker messages and descriptors over Unix sequenced
+    packets with truncation/count validation, close-on-exec receipt, and
+    leak-free rejection paths.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
