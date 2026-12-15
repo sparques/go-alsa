@@ -19,7 +19,8 @@ implementation item has passed every release environment.
 - `snd-aloop`: deterministic device-0 playback to device-1 capture tests use
   the stable `Loopback` card ID and matching subdevice rather than a card
   number; a separate subdevice exercises named plug capture from S16_LE stereo
-  at 48 kHz to S16_LE mono at 16 kHz.
+  at 48 kHz to S16_LE mono at 16 kHz, and another exercises the inverse named
+  plug playback path with direct hardware-domain capture.
 - `snd-dummy`: negotiation, prepared/running/drop/free lifecycle tests use the
   stable `Dummy` card ID.
 

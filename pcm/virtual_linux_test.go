@@ -5,6 +5,7 @@ package pcm
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"os"
 	"testing"
@@ -206,6 +207,123 @@ func TestKernelLoopbackPlugCapture(t *testing.T) {
 	t.Logf("plug capture: %d frames, RMS %.1f, 1 kHz %.1f, 1.5 kHz %.1f", len(samples), signalRMS(samples), magnitude, offTone)
 	if magnitude < 5000 || magnitude < 10*offTone {
 		t.Fatalf("converted capture did not preserve the looped tone")
+	}
+}
+
+// TestKernelLoopbackPlugPlayback exercises the complete playback direction of
+// a plug plan, including application decoding, mono duplication, resampling,
+// hardware writes, and tail flushing. Direct capture verifies the resulting
+// hardware-domain signal and exact frame count.
+func TestKernelLoopbackPlugPlayback(t *testing.T) {
+	if os.Getenv("GO_ALSA_TEST_ALOOP") != "1" {
+		t.Skip("set GO_ALSA_TEST_ALOOP=1 when snd-aloop is loaded")
+	}
+	playbackName := testSelector("GO_ALSA_TEST_ALOOP_PLAYBACK_PCM", "hw:CARD=Loopback,DEV=0,SUBDEV=2")
+	captureName := testSelector("GO_ALSA_TEST_ALOOP_CAPTURE_PCM", "hw:CARD=Loopback,DEV=1,SUBDEV=2")
+	const (
+		hardwareRate = 48000
+		appRate      = 16000
+		channels     = 2
+		periodFrames = 480
+		bufferFrames = 4800
+		appFrames    = appRate / 2
+		toneHz       = 1000.0
+	)
+	captureConfig := HardwareConfig{
+		Access: RWInterleaved, Format: S16LE, Channels: channels, Rate: hardwareRate,
+		PeriodFrames: periodFrames, BufferFrames: bufferFrames,
+	}
+	capture, err := OpenHardware(captureName, alsa.Capture)
+	if err != nil {
+		t.Fatalf("open capture %q: %v", captureName, err)
+	}
+	defer capture.Close()
+	playback, err := OpenHardware(playbackName, alsa.Playback)
+	if err != nil {
+		t.Fatalf("open playback %q: %v", playbackName, err)
+	}
+	defer playback.Close()
+	if err := configurePrepared(capture, captureConfig); err != nil {
+		t.Fatalf("configure capture: %v", err)
+	}
+	application := ConversionParams{Format: S16LE, Channels: 1, Rate: appRate}
+	plan := NamedPlan{Stream: alsa.Playback, RequiresPlug: true}
+	setup, converter, err := plan.ConfigureHandle(playback, PlugHardwareRequest{
+		Application: application, PeriodFrames: periodFrames, BufferFrames: bufferFrames,
+	}, nil)
+	if err != nil {
+		t.Fatalf("configure playback plug: %v", err)
+	}
+	if setup.Format != S16LE || setup.Channels != channels || setup.Rate != hardwareRate {
+		t.Fatalf("playback hardware setup = %#v; want S16_LE stereo/48 kHz", setup.HardwareConfig)
+	}
+	if _, err := playback.ConfigureSoftwareDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	if err := playback.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	applicationBytes := make([]byte, appFrames*2)
+	for frame := 0; frame < appFrames; frame++ {
+		sample := int16(math.Round(10000 * math.Sin(2*math.Pi*toneHz*float64(frame)/appRate)))
+		binary.LittleEndian.PutUint16(applicationBytes[frame*2:], uint16(sample))
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	playbackDone := make(chan error, 1)
+	go func() {
+		const chunkFrames = 160
+		for offset := 0; offset < appFrames; offset += chunkFrames {
+			frames := min(chunkFrames, appFrames-offset)
+			pending, pendingErr := converter.PendingFrames(frames)
+			if pendingErr != nil {
+				playbackDone <- pendingErr
+				return
+			}
+			scratchSamples, scratchErr := converter.ScratchSamples(frames)
+			if scratchErr != nil {
+				playbackDone <- scratchErr
+				return
+			}
+			converted := make([]byte, pending*channels*2)
+			first := offset * 2
+			consumed, writeErr := converter.WriteInterleavedBytes(ctx, playback, converted, applicationBytes[first:first+frames*2], make([]int32, scratchSamples))
+			if writeErr != nil || consumed != frames {
+				playbackDone <- fmt.Errorf("converted playback consumed %d of %d frames: %w", consumed, frames, writeErr)
+				return
+			}
+		}
+		tailFrames, tailErr := converter.PendingFlushFrames()
+		if tailErr != nil {
+			playbackDone <- tailErr
+			return
+		}
+		_, tailErr = converter.FlushPlayback(ctx, playback, make([]byte, tailFrames*channels*2), make([]int32, tailFrames*channels))
+		playbackDone <- tailErr
+	}()
+
+	input := make([]int16, appFrames*hardwareRate/appRate*channels)
+	if err := readFrames(ctx, capture, input, channels, periodFrames); err != nil {
+		t.Fatalf("capture converted playback: %v", err)
+	}
+	if err := <-playbackDone; err != nil {
+		t.Fatal(err)
+	}
+	for channel := 0; channel < channels; channel++ {
+		channelSamples := make([]int16, len(input)/channels)
+		for frame := range channelSamples {
+			channelSamples[frame] = input[frame*channels+channel]
+		}
+		magnitude := toneMagnitude(channelSamples, hardwareRate, toneHz)
+		offTone := toneMagnitude(channelSamples, hardwareRate, 1500)
+		t.Logf("plug playback channel %d: RMS %.1f, 1 kHz %.1f, 1.5 kHz %.1f", channel, signalRMS(channelSamples), magnitude, offTone)
+		if magnitude < 5000 || magnitude < 10*offTone {
+			t.Fatalf("channel %d did not preserve the converted playback tone", channel)
+		}
 	}
 }
 

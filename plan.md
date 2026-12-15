@@ -239,6 +239,9 @@ item does not imply that its phase exit criteria have been met.
       `snd-dummy` lifecycle fixtures with endpoint overrides.
     - [x] Exercise named plug capture I/O over `snd-aloop`, including kernel
       reads, channel reduction, rate conversion, encoding, and tail flush.
+    - [x] Exercise named plug playback I/O over `snd-aloop`, including decode,
+      channel duplication, rate conversion, partial-write handling, tail flush,
+      and direct hardware-domain signal verification.
   - [x] Run an opt-in one-second analog loopback on the C-Media USB card using
     simultaneous stereo playback and mono capture; verify the expected tone is
     dominant and both stream XRUN counters remain zero.
