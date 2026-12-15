@@ -235,6 +235,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.
+  - [x] Define a pointer-free shared-ring metadata layout and validate its
+    magic, version, direction, channels, power-of-two capacity, generation,
+    reserved bytes, overflow-safe byte size, and exact descriptor mapping.
 - [ ] **External sound-server detection and extension boundary**
 - [ ] **Public API design and stability review**
 - [ ] **Testing strategy complete**
