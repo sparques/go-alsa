@@ -23,6 +23,18 @@ type sharedRingDescriptors struct {
 	ring     *sharedMappedRing
 }
 
+func (d *sharedRingDescriptors) ringChannels() int {
+	if d == nil {
+		return 0
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ring == nil {
+		return 0
+	}
+	return d.ring.ringChannels()
+}
+
 func createSharedRingDescriptors(direction alsa.Stream, channels int, capacity, generation uint64) (*sharedRingDescriptors, error) {
 	metadata, err := newSharedRingMetadata(direction, channels, capacity, generation)
 	if err != nil {
@@ -76,6 +88,50 @@ func (d *sharedRingDescriptors) descriptorNumbers() ([3]int, error) {
 		return [3]int{}, fmt.Errorf("alsa pcm: shared ring descriptors are closed")
 	}
 	return [3]int{d.memoryFD, d.dataFD, d.spaceFD}, nil
+}
+
+// writeFrames publishes samples and signals readable data. A nonzero frame
+// count is returned even if notification fails after the ring position was
+// committed, allowing callers to account for consumed input correctly.
+func (d *sharedRingDescriptors) writeFrames(source []int32) (int, error) {
+	if d == nil {
+		return 0, fmt.Errorf("alsa pcm: uninitialized shared ring descriptors")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ring == nil || d.dataFD < 0 {
+		return 0, fmt.Errorf("alsa pcm: shared ring descriptors are closed")
+	}
+	frames, err := d.ring.writeFrames(source)
+	if err != nil || frames == 0 {
+		return frames, err
+	}
+	if err := signalSharedEvent(d.dataFD); err != nil {
+		return frames, fmt.Errorf("alsa pcm: notify shared ring data: %w", err)
+	}
+	return frames, nil
+}
+
+// readFrames reclaims samples and signals newly available space. A nonzero
+// frame count is returned even if notification fails after the read position
+// was committed.
+func (d *sharedRingDescriptors) readFrames(destination []int32) (int, error) {
+	if d == nil {
+		return 0, fmt.Errorf("alsa pcm: uninitialized shared ring descriptors")
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ring == nil || d.spaceFD < 0 {
+		return 0, fmt.Errorf("alsa pcm: shared ring descriptors are closed")
+	}
+	frames, err := d.ring.readFrames(destination)
+	if err != nil || frames == 0 {
+		return frames, err
+	}
+	if err := signalSharedEvent(d.spaceFD); err != nil {
+		return frames, fmt.Errorf("alsa pcm: notify shared ring space: %w", err)
+	}
+	return frames, nil
 }
 
 func (d *sharedRingDescriptors) Close() error {

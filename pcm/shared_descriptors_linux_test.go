@@ -83,3 +83,85 @@ func TestSharedRingDescriptorsTransferMapping(t *testing.T) {
 		t.Fatalf("peer read = %d, %v, %v", frames, err, got)
 	}
 }
+
+func TestSharedRingDescriptorsSignalProgress(t *testing.T) {
+	owner, err := createSharedRingDescriptors(alsa.Playback, 2, 4, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	if frames, err := owner.writeFrames([]int32{1, 2, 3, 4}); err != nil || frames != 2 {
+		t.Fatalf("write = %d, %v", frames, err)
+	}
+	if pending, err := consumeSharedEvent(owner.dataFD); err != nil || !pending {
+		t.Fatalf("data event = %t, %v", pending, err)
+	}
+	if frames, err := owner.writeFrames(nil); err != nil || frames != 0 {
+		t.Fatalf("empty write = %d, %v", frames, err)
+	}
+	if pending, err := consumeSharedEvent(owner.dataFD); err != nil || pending {
+		t.Fatalf("empty-write data event = %t, %v", pending, err)
+	}
+	output := make([]int32, 4)
+	if frames, err := owner.readFrames(output); err != nil || frames != 2 {
+		t.Fatalf("read = %d, %v", frames, err)
+	}
+	if pending, err := consumeSharedEvent(owner.spaceFD); err != nil || !pending {
+		t.Fatalf("space event = %t, %v", pending, err)
+	}
+	if frames, err := owner.readFrames(output); err != nil || frames != 0 {
+		t.Fatalf("empty read = %d, %v", frames, err)
+	}
+	if pending, err := consumeSharedEvent(owner.spaceFD); err != nil || pending {
+		t.Fatalf("empty-read space event = %t, %v", pending, err)
+	}
+}
+
+func TestSharedRingDescriptorsOperationsAfterClose(t *testing.T) {
+	owner, err := createSharedRingDescriptors(alsa.Capture, 1, 4, 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.writeFrames([]int32{1}); err == nil {
+		t.Fatal("write after close succeeded")
+	}
+	if _, err := owner.readFrames([]int32{0}); err == nil {
+		t.Fatal("read after close succeeded")
+	}
+}
+
+func TestSharedServiceDescriptorNotifications(t *testing.T) {
+	playback, err := createSharedRingDescriptors(alsa.Playback, 1, 4, 13)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer playback.Close()
+	if _, err := playback.writeFrames([]int32{100, 200}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := consumeSharedEvent(playback.dataFD); err != nil {
+		t.Fatal(err)
+	}
+	destination := make([]int32, 2)
+	if err := serviceSharedMixPeriod(destination, 1, []*sharedRingDescriptors{playback}, [][]int32{make([]int32, 2)}, make([]int, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := consumeSharedEvent(playback.spaceFD); err != nil || !pending {
+		t.Fatalf("playback space event = %t, %v", pending, err)
+	}
+
+	capture, err := createSharedRingDescriptors(alsa.Capture, 1, 4, 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer capture.Close()
+	if err := serviceSharedCapturePeriod([]int32{300, 400}, 1, []*sharedRingDescriptors{capture}, make([]int, 1), make([]int, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := consumeSharedEvent(capture.dataFD); err != nil || !pending {
+		t.Fatalf("capture data event = %t, %v", pending, err)
+	}
+}

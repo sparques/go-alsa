@@ -19,6 +19,13 @@ type sharedFrameRing struct {
 	write    atomic.Uint64
 }
 
+func (r *sharedFrameRing) ringChannels() int {
+	if r == nil {
+		return 0
+	}
+	return int(r.channels)
+}
+
 func newSharedFrameRing(channels, capacityFrames int) (*sharedFrameRing, error) {
 	if channels <= 0 || channels > maximumRouteChannels {
 		return nil, fmt.Errorf("alsa pcm: shared ring channels must be between 1 and %d", maximumRouteChannels)

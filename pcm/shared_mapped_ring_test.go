@@ -102,3 +102,29 @@ func TestSharedMappedRingConcurrent(t *testing.T) {
 	}()
 	wait.Wait()
 }
+
+func TestSharedServiceMappedRings(t *testing.T) {
+	playback, _ := newTestSharedMappedRing(t, 2, 8)
+	if _, err := playback.writeFrames([]int32{100, 200, 300, 400}); err != nil {
+		t.Fatal(err)
+	}
+	destination := make([]int32, 6)
+	if err := serviceSharedMixPeriod(destination, 2, []*sharedMappedRing{playback}, [][]int32{make([]int32, 6)}, make([]int, 1)); err != nil {
+		t.Fatal(err)
+	}
+	wantPlayback := []int32{100, 200, 300, 400, 0, 0}
+	if !reflect.DeepEqual(destination, wantPlayback) {
+		t.Fatalf("mapped playback period = %v; want %v", destination, wantPlayback)
+	}
+
+	first, _ := newTestSharedMappedRing(t, 2, 8)
+	second, _ := newTestSharedMappedRing(t, 2, 2)
+	source := []int32{1, 2, 3, 4, 5, 6}
+	written, dropped := make([]int, 2), make([]int, 2)
+	if err := serviceSharedCapturePeriod(source, 2, []*sharedMappedRing{first, second}, written, dropped); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(written, []int{3, 2}) || !reflect.DeepEqual(dropped, []int{0, 1}) {
+		t.Fatalf("mapped capture progress = written %v dropped %v", written, dropped)
+	}
+}

@@ -19,6 +19,13 @@ type sharedMappedRing struct {
 	samples  []int32
 }
 
+func (r *sharedMappedRing) ringChannels() int {
+	if r == nil {
+		return 0
+	}
+	return int(r.metadata.Channels)
+}
+
 func openSharedMappedRing(mapping []byte, expectedGeneration uint64) (*sharedMappedRing, error) {
 	metadata, err := unmarshalSharedRingMetadata(mapping, expectedGeneration)
 	if err != nil {

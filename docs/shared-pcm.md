@@ -93,10 +93,12 @@ timestamp snapshots.
 
 For playback, an empty client ring contributes silence. A client that remains
 full is not allowed to block other clients; its writes wait or fail according
-to its context. For capture, each reader has an independent position. When a
-reader falls more than one ring behind, the broker advances it to the oldest
-available frame, increments a client overrun counter, and reports a typed
-discontinuity before returning new data.
+to its context. For capture, each reader has an independent ring. The producer
+never overwrites unread slots concurrently owned by that ring's consumer. A
+full ring drops new frames for only that client, increments its overrun count,
+and reports a typed discontinuity before returning subsequent data. A future
+resynchronization policy may replace a ring under broker control, but cannot
+move the consumer-owned position while the client is reading it.
 
 Broker latency is the hardware delay plus queued broker frames and any plug
 converter latency. No goroutine is created per audio frame or conversion

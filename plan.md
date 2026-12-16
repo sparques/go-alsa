@@ -232,6 +232,23 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add a bounded allocation-free in-process SPSC Q1.31 frame-ring model
     with monotonic atomic positions, wraparound, partial transfers, corruption
     checks, and concurrent race coverage. Cross-process atomics remain separate.
+  - [x] Add an allocation-free playback service-period primitive that consumes
+    independent client rings, substitutes silence for short/empty clients,
+    saturating-mixes them, and reports per-client progress without head-of-line
+    blocking.
+  - [x] Add an allocation-free capture fan-out primitive that publishes to
+    independent client rings, reports per-client drops, and never overwrites a
+    slow consumer's unread storage or blocks other readers.
+  - [x] Generalize playback/capture period service over the ring contract and
+    verify it directly against validated mapped cross-process rings as well as
+    the in-process executable model.
+  - [x] Add allocation-free nonblocking eventfd signal/consume primitives with
+    coalescing semantics, EINTR handling, and ring positions—not event counts—
+    defined as the authoritative data/space state.
+  - [x] Couple owned mapped-ring writes to data notifications and reads to
+    reclaimed-space notifications, signal only on progress, preserve committed
+    frame counts across notification errors, serialize operations with close,
+    and drive notifications through the common period-service ring contract.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.
