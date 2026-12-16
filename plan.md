@@ -255,6 +255,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add context-aware complete ring transfers that loop across partial
     progress and backpressure, recheck authoritative positions after wakes,
     and preserve committed frame counts on cancellation, close, or errors.
+  - [x] Add operation-specific handshake validation so HELLO, ACCEPT, REJECT,
+    and DISCONNECT enforce exact identities, parameter payloads, and descriptor
+    counts before admission mutates broker resources.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.

@@ -8,12 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type sharedMessage struct {
-	Header      sharedMessageHeader
-	Payload     []byte
-	Descriptors []int
-}
-
 func sendSharedMessage(socket int, header sharedMessageHeader, payload []byte, descriptors []int) error {
 	if len(payload) > sharedMaximumPayload {
 		return fmt.Errorf("alsa pcm: shared message payload %d exceeds limit %d", len(payload), sharedMaximumPayload)

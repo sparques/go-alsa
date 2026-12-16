@@ -42,6 +42,12 @@ type sharedMessageHeader struct {
 	Descriptors uint8
 }
 
+type sharedMessage struct {
+	Header      sharedMessageHeader
+	Payload     []byte
+	Descriptors []int
+}
+
 func (h sharedMessageHeader) marshal(destination []byte) error {
 	if len(destination) < sharedProtocolHeaderSize {
 		return fmt.Errorf("alsa pcm: shared protocol header buffer has %d bytes, need %d", len(destination), sharedProtocolHeaderSize)
