@@ -252,6 +252,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add context-cancelable data/space waits using ppoll plus a private
     wake eventfd, duplicate descriptors to prevent close/reuse races, and wake
     pending waits when descriptor ownership closes.
+  - [x] Add context-aware complete ring transfers that loop across partial
+    progress and backpressure, recheck authoritative positions after wakes,
+    and preserve committed frame counts on cancellation, close, or errors.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.

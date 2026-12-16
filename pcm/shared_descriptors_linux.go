@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"syscall"
 
 	alsa "github.com/sparques/go-alsa"
 	"golang.org/x/sys/unix"
@@ -167,6 +168,68 @@ func (d *sharedRingDescriptors) waitEvent(ctx context.Context, data bool) error 
 	}
 	defer unix.Close(duplicate)
 	return waitSharedEvent(ctx, duplicate, closing)
+}
+
+// writeFramesContext writes every complete source frame unless cancellation,
+// close, or an I/O failure intervenes. It returns frames already committed to
+// the ring together with any later error.
+func (d *sharedRingDescriptors) writeFramesContext(ctx context.Context, source []int32) (int, error) {
+	channels := d.ringChannels()
+	if channels == 0 {
+		return 0, io.ErrClosedPipe
+	}
+	if len(source)%channels != 0 {
+		return 0, fmt.Errorf("alsa pcm: shared contextual write contains a partial frame")
+	}
+	totalFrames := len(source) / channels
+	for completed := 0; completed < totalFrames; {
+		if err := ctx.Err(); err != nil {
+			return completed, err
+		}
+		frames, err := d.writeFrames(source[completed*channels:])
+		completed += frames
+		if err != nil {
+			return completed, err
+		}
+		if completed == totalFrames {
+			return completed, nil
+		}
+		if err := d.waitSpace(ctx); err != nil && !errors.Is(err, syscall.EAGAIN) {
+			return completed, err
+		}
+	}
+	return totalFrames, nil
+}
+
+// readFramesContext fills destination with complete frames unless
+// cancellation, close, or an I/O failure intervenes. It returns frames already
+// reclaimed from the ring together with any later error.
+func (d *sharedRingDescriptors) readFramesContext(ctx context.Context, destination []int32) (int, error) {
+	channels := d.ringChannels()
+	if channels == 0 {
+		return 0, io.ErrClosedPipe
+	}
+	if len(destination)%channels != 0 {
+		return 0, fmt.Errorf("alsa pcm: shared contextual read contains a partial frame")
+	}
+	totalFrames := len(destination) / channels
+	for completed := 0; completed < totalFrames; {
+		if err := ctx.Err(); err != nil {
+			return completed, err
+		}
+		frames, err := d.readFrames(destination[completed*channels:])
+		completed += frames
+		if err != nil {
+			return completed, err
+		}
+		if completed == totalFrames {
+			return completed, nil
+		}
+		if err := d.waitData(ctx); err != nil && !errors.Is(err, syscall.EAGAIN) {
+			return completed, err
+		}
+	}
+	return totalFrames, nil
 }
 
 func (d *sharedRingDescriptors) Close() error {
