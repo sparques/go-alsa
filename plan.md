@@ -249,6 +249,9 @@ item does not imply that its phase exit criteria have been met.
     reclaimed-space notifications, signal only on progress, preserve committed
     frame counts across notification errors, serialize operations with close,
     and drive notifications through the common period-service ring contract.
+  - [x] Add context-cancelable data/space waits using ppoll plus a private
+    wake eventfd, duplicate descriptors to prevent close/reuse races, and wake
+    pending waits when descriptor ownership closes.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.

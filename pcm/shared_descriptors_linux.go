@@ -3,8 +3,10 @@
 package pcm
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 
 	alsa "github.com/sparques/go-alsa"
@@ -21,6 +23,8 @@ type sharedRingDescriptors struct {
 	spaceFD  int
 	mapping  []byte
 	ring     *sharedMappedRing
+	closing  chan struct{}
+	closeSig sync.Once
 }
 
 func (d *sharedRingDescriptors) ringChannels() int {
@@ -40,7 +44,7 @@ func createSharedRingDescriptors(direction alsa.Stream, channels int, capacity, 
 	if err != nil {
 		return nil, err
 	}
-	owner := &sharedRingDescriptors{memoryFD: -1, dataFD: -1, spaceFD: -1}
+	owner := &sharedRingDescriptors{memoryFD: -1, dataFD: -1, spaceFD: -1, closing: make(chan struct{})}
 	defer func() {
 		if err != nil {
 			_ = owner.Close()
@@ -134,10 +138,42 @@ func (d *sharedRingDescriptors) readFrames(destination []int32) (int, error) {
 	return frames, nil
 }
 
+func (d *sharedRingDescriptors) waitData(ctx context.Context) error {
+	return d.waitEvent(ctx, true)
+}
+
+func (d *sharedRingDescriptors) waitSpace(ctx context.Context) error {
+	return d.waitEvent(ctx, false)
+}
+
+func (d *sharedRingDescriptors) waitEvent(ctx context.Context, data bool) error {
+	if d == nil {
+		return fmt.Errorf("alsa pcm: uninitialized shared ring descriptors")
+	}
+	d.mu.Lock()
+	descriptor := d.spaceFD
+	if data {
+		descriptor = d.dataFD
+	}
+	if descriptor < 0 {
+		d.mu.Unlock()
+		return io.ErrClosedPipe
+	}
+	duplicate, err := unix.FcntlInt(uintptr(descriptor), unix.F_DUPFD_CLOEXEC, 0)
+	closing := d.closing
+	d.mu.Unlock()
+	if err != nil {
+		return fmt.Errorf("alsa pcm: duplicate shared event: %w", err)
+	}
+	defer unix.Close(duplicate)
+	return waitSharedEvent(ctx, duplicate, closing)
+}
+
 func (d *sharedRingDescriptors) Close() error {
 	if d == nil {
 		return nil
 	}
+	d.closeSig.Do(func() { close(d.closing) })
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var errs []error
