@@ -258,6 +258,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add operation-specific handshake validation so HELLO, ACCEPT, REJECT,
     and DISCONNECT enforce exact identities, parameter payloads, and descriptor
     counts before admission mutates broker resources.
+  - [x] Add transactional broker admission with kernel-credential policy,
+    exact fixed-parameter matching, monotonic client IDs, optional channel
+    claims, mapped-ring allocation/transfer, and rollback on every failure path.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.
