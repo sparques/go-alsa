@@ -267,6 +267,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add idempotent protocol DISCONNECT, validate broker/client identity and
     mode, and release mappings and channel claims on normal termination,
     malformed terminal messages, or abrupt peer loss.
+  - [x] Add owner-confined Unix sequenced-packet broker endpoints with sanitized
+    keys, no-follow directory checks, conservative owned-socket stale recovery,
+    owner-only modes, and inode-matched unlink on close.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.
