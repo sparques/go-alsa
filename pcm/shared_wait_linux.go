@@ -15,6 +15,18 @@ import (
 // caller must recheck authoritative ring positions after it returns. Closing
 // may be nil when no owner-lifecycle signal is available.
 func waitSharedEvent(ctx context.Context, descriptor int, closing <-chan struct{}) error {
+	if err := waitSharedReadable(ctx, descriptor, closing); err != nil {
+		return err
+	}
+	if pending, err := consumeSharedEvent(descriptor); err != nil {
+		return err
+	} else if !pending {
+		return syscall.EAGAIN
+	}
+	return nil
+}
+
+func waitSharedReadable(ctx context.Context, descriptor int, closing <-chan struct{}) error {
 	wake, err := unix.Eventfd(0, unix.EFD_CLOEXEC|unix.EFD_NONBLOCK)
 	if err != nil {
 		return err
@@ -59,11 +71,6 @@ func waitSharedEvent(ctx context.Context, descriptor int, closing <-chan struct{
 	}
 	if poll[0].Revents&(unix.POLLERR|unix.POLLHUP|unix.POLLNVAL) != 0 {
 		return io.ErrClosedPipe
-	}
-	if pending, err := consumeSharedEvent(descriptor); err != nil {
-		return err
-	} else if !pending {
-		return syscall.EAGAIN
 	}
 	return nil
 }

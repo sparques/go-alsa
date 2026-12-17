@@ -270,6 +270,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add owner-confined Unix sequenced-packet broker endpoints with sanitized
     keys, no-follow directory checks, conservative owned-socket stale recovery,
     owner-only modes, and inode-matched unlink on close.
+  - [x] Add validated client dialing and context-cancelable listener acceptance
+    with duplicated descriptors to prevent close/reuse races and close-driven
+    wakeup of pending accepts.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.

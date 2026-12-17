@@ -3,8 +3,10 @@
 package pcm
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +27,7 @@ type sharedEndpointListener struct {
 	inode     uint64
 	closeOnce sync.Once
 	closeErr  error
+	closing   chan struct{}
 }
 
 func sharedEndpointName(key string) (string, error) {
@@ -107,8 +110,77 @@ func listenSharedEndpoint(runtimeDirectory, key string) (listener *sharedEndpoin
 	}
 	return &sharedEndpointListener{
 		socket: socket, directory: directory, name: name, path: path,
-		device: uint64(stat.Dev), inode: stat.Ino,
+		device: uint64(stat.Dev), inode: stat.Ino, closing: make(chan struct{}),
 	}, nil
+}
+
+// Accept waits for one broker client, context cancellation, or listener close.
+// The returned sequenced-packet socket is blocking and close-on-exec.
+func (l *sharedEndpointListener) Accept(ctx context.Context) (int, error) {
+	if l == nil {
+		return -1, io.ErrClosedPipe
+	}
+	l.mu.Lock()
+	if l.socket < 0 {
+		l.mu.Unlock()
+		return -1, io.ErrClosedPipe
+	}
+	duplicate, err := unix.FcntlInt(uintptr(l.socket), unix.F_DUPFD_CLOEXEC, 0)
+	closing := l.closing
+	l.mu.Unlock()
+	if err != nil {
+		return -1, fmt.Errorf("alsa pcm: duplicate shared listener: %w", err)
+	}
+	defer unix.Close(duplicate)
+	for {
+		accepted, _, err := unix.Accept4(duplicate, unix.SOCK_CLOEXEC)
+		if err == nil {
+			return accepted, nil
+		}
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, syscall.EWOULDBLOCK) {
+			return -1, fmt.Errorf("alsa pcm: accept shared endpoint: %w", err)
+		}
+		if err := waitSharedReadable(ctx, duplicate, closing); err != nil {
+			return -1, err
+		}
+	}
+}
+
+// connectSharedEndpoint validates the same owner-confined directory and socket
+// identity as the listener, then returns a blocking close-on-exec connection.
+func connectSharedEndpoint(runtimeDirectory, key string) (socket int, err error) {
+	name, err := sharedEndpointName(key)
+	if err != nil {
+		return -1, err
+	}
+	directory, err := openSharedRuntimeDirectory(runtimeDirectory)
+	if err != nil {
+		return -1, err
+	}
+	defer unix.Close(directory)
+	path := filepath.Join(runtimeDirectory, name)
+	if len(path) >= 108 {
+		return -1, fmt.Errorf("alsa pcm: shared endpoint path is too long")
+	}
+	var stat unix.Stat_t
+	if err := unix.Fstatat(directory, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return -1, fmt.Errorf("alsa pcm: inspect shared endpoint: %w", err)
+	}
+	if stat.Uid != uint32(os.Geteuid()) || stat.Mode&unix.S_IFMT != unix.S_IFSOCK {
+		return -1, fmt.Errorf("alsa pcm: shared endpoint is not an owned socket")
+	}
+	socket, err = unix.Socket(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return -1, fmt.Errorf("alsa pcm: create shared client socket: %w", err)
+	}
+	if err := unix.Connect(socket, &unix.SockaddrUnix{Name: path}); err != nil {
+		unix.Close(socket)
+		return -1, fmt.Errorf("alsa pcm: connect shared endpoint: %w", err)
+	}
+	return socket, nil
 }
 
 func removeStaleSharedEndpoint(directory int, path, name string) error {
@@ -146,6 +218,7 @@ func (l *sharedEndpointListener) Close() error {
 		return nil
 	}
 	l.closeOnce.Do(func() {
+		close(l.closing)
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		var errs []error
