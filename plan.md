@@ -264,6 +264,9 @@ item does not imply that its phase exit criteria have been met.
   - [x] Add client-side HELLO/ACCEPT negotiation and transactional descriptor
     adoption with exact size/seal/generation/direction/geometry checks, mapped
     ring operation, and leak-free rejection cleanup.
+  - [x] Add idempotent protocol DISCONNECT, validate broker/client identity and
+    mode, and release mappings and channel claims on normal termination,
+    malformed terminal messages, or abrupt peer loss.
   - [x] Define and validate the fixed little-endian broker message header with
     fail-closed version, operation, mode, direction, payload, generation, and
     descriptor-count bounds plus parser fuzz coverage.

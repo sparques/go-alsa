@@ -155,6 +155,25 @@ func (a *sharedBrokerAdmission) admit(socket int) (client *sharedBrokerClient, e
 	}, nil
 }
 
+// disconnect receives and validates one client's terminal message. The client
+// is closed and its channel claims are released on every return path, including
+// malformed messages and abrupt peer loss.
+func (a *sharedBrokerAdmission) disconnect(socket int, client *sharedBrokerClient) (err error) {
+	if a == nil || client == nil {
+		return fmt.Errorf("alsa pcm: invalid shared broker disconnect")
+	}
+	defer func() { err = errors.Join(err, client.Close()) }()
+	message, err := receiveSharedMessage(socket)
+	if err != nil {
+		return err
+	}
+	defer closeSharedDescriptors(message.Descriptors)
+	if message.Header.Mode != a.mode || message.Header.Direction != a.direction {
+		return fmt.Errorf("alsa pcm: shared disconnect mode or direction differs from broker")
+	}
+	return validateSharedTerminal(message, sharedOperationDisconnect, a.generation, client.ID)
+}
+
 func compatibleSharedParameters(requested, configured sharedStreamParameters) bool {
 	return requested.Rate == configured.Rate && requested.Channels == configured.Channels &&
 		requested.PeriodFrames == configured.PeriodFrames && requested.Capacity == configured.Capacity

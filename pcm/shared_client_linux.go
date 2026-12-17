@@ -12,12 +12,33 @@ import (
 )
 
 type sharedClientConnection struct {
+	Mode        sharedMode
+	Direction   alsa.Stream
 	Generation  uint64
 	ClientID    uint64
 	Parameters  sharedStreamParameters
 	Descriptors *sharedRingDescriptors
 	closeOnce   sync.Once
 	closeErr    error
+	disconnect  sync.Once
+	disconnErr  error
+}
+
+// Disconnect sends the terminal control message and closes the mapped client
+// resources. It is idempotent. Local resources are closed even if signaling
+// the broker fails.
+func (c *sharedClientConnection) Disconnect(socket int) error {
+	if c == nil {
+		return nil
+	}
+	c.disconnect.Do(func() {
+		header := sharedMessageHeader{
+			Operation: sharedOperationDisconnect, Mode: c.Mode, Direction: c.Direction,
+			Generation: c.Generation, ClientID: c.ClientID,
+		}
+		c.disconnErr = errors.Join(sendSharedMessage(socket, header, nil, nil), c.Close())
+	})
+	return c.disconnErr
 }
 
 func (c *sharedClientConnection) Close() error {
@@ -69,6 +90,7 @@ func negotiateSharedClient(socket int, mode sharedMode, direction alsa.Stream, r
 	}
 	response.Descriptors = nil
 	return &sharedClientConnection{
+		Mode: mode, Direction: direction,
 		Generation: response.Header.Generation, ClientID: response.Header.ClientID,
 		Parameters: accepted, Descriptors: descriptors,
 	}, nil
